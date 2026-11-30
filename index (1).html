@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>루미 모찌 잡기</title>
+<style>
+  :root {
+    --plum: #2b1730;
+    --plum-light: #432349;
+    --rose: #f6b8c8;
+    --gold: #d9b66b;
+    --hole: #150a19;
+    --text: #fff4f7;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--plum);
+    color: var(--text);
+    font-family: "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .app { width: 100%; max-width: 420px; padding: 16px; }
+  h1 { margin: 0 0 12px; font-size: 22px; text-align: center; letter-spacing: -0.02em; }
+  .status { display: flex; gap: 10px; margin-bottom: 14px; }
+  .box {
+    flex: 1; background: var(--plum-light); border-radius: 14px;
+    padding: 10px 12px; text-align: center;
+  }
+  .box small { display: block; font-size: 13px; opacity: .75; }
+  .box strong { font-size: 30px; font-variant-numeric: tabular-nums; color: var(--gold); }
+  .board { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .hole {
+    position: relative; aspect-ratio: 1; overflow: hidden;
+    border-radius: 50% 50% 18px 18px / 40% 40% 18px 18px;
+    background: var(--hole);
+    box-shadow: inset 0 -10px 0 rgba(255,255,255,.06);
+  }
+  .mochi {
+    position: absolute; left: 12%; right: 12%; bottom: -80%; height: 70%;
+    background: #fff; border-radius: 50% 50% 42% 42%;
+    transition: bottom .12s ease-out;
+  }
+  .mochi::before, .mochi::after { /* 볼터치 */
+    content: ""; position: absolute; top: 52%; width: 18%; height: 14%;
+    background: var(--rose); border-radius: 50%;
+  }
+  .mochi::before { left: 10%; }
+  .mochi::after { right: 10%; }
+  .eyes {
+    position: absolute; top: 38%; left: 28%; right: 28%; height: 10%;
+    display: flex; justify-content: space-between;
+  }
+  .eyes i { width: 20%; aspect-ratio: 1; background: var(--plum); border-radius: 50%; }
+  .crown {
+    position: absolute; top: -14%; left: 32%; right: 32%; height: 22%;
+    background: var(--gold);
+    clip-path: polygon(0 100%, 0 20%, 25% 60%, 50% 0, 75% 60%, 100% 20%, 100% 100%);
+  }
+  .hole.up .mochi { bottom: 6%; }
+  .hole.hit .mochi { background: var(--rose); transform: scale(.9, .75); transform-origin: bottom; }
+  .pop {
+    position: absolute; z-index: 2; pointer-events: none;
+    color: var(--gold); font-weight: 700; font-size: 22px;
+    animation: rise .5s ease-out forwards;
+  }
+  @keyframes rise { to { transform: translateY(-30px); opacity: 0; } }
+  .overlay {
+    position: absolute; inset: -6px; z-index: 3; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; text-align: center;
+    background: rgba(43, 23, 48, .93); border-radius: 18px; padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .overlay h2 { margin: 0; font-size: 26px; }
+  .overlay p { margin: 0; line-height: 1.5; opacity: .85; }
+  button {
+    margin-top: 6px; border: 0; border-radius: 999px; padding: 14px 36px;
+    background: var(--rose); color: var(--plum); font: inherit; font-size: 18px; font-weight: 700;
+  }
+  button:active { transform: scale(.97); }
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+  .coupon {
+    width: 100%; padding: 16px 14px; border: 2px dashed var(--gold); border-radius: 14px;
+    background: var(--plum-light);
+  }
+  .coupon.hidden { display: none; }
+  .coupon b { display: block; font-size: 20px; color: var(--gold); margin-bottom: 4px; }
+  .coupon span { display: block; font-size: 14px; opacity: .8; }
+  @media (prefers-reduced-motion: reduce) {
+    .mochi { transition: none; }
+    .pop { animation-duration: .01s; }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <h1>루미 모찌 잡기</h1>
+  <div class="status">
+    <div class="box"><small>점수</small><strong id="score">0</strong></div>
+    <div class="box"><small>남은 시간</small><strong id="time">30</strong></div>
+  </div>
+  <div class="board" id="board">
+    <div class="overlay" id="overlay">
+      <h2 id="ovTitle">30초 안에 최대한 많이!</h2>
+      <p id="ovText">구멍에서 튀어나오는 모찌를<br>손가락으로 톡 눌러 잡으세요.</p>
+      <div class="coupon hidden" id="coupon">
+        <b id="couponText"></b>
+        <span>(수업용 가상 쿠폰)</span>
+      </div>
+      <button id="startBtn" type="button">시작하기</button>
+    </div>
+  </div>
+</main>
+
+<script>
+(function () {
+  var GAME_SECONDS = 30;
+  var COUPON_SCORE = 20; // 쿠폰을 받는 최소 점수
+  var COUPON_TEXT = "루미 모찌 5종 박스 10% 할인"; // 쿠폰 내용 (여기만 바꾸면 됩니다)
+  var board = document.getElementById("board");
+  var overlay = document.getElementById("overlay");
+  var scoreEl = document.getElementById("score");
+  var timeEl = document.getElementById("time");
+  var holes = [];
+  var score = 0, timeLeft = GAME_SECONDS;
+  var current = -1, hitDone = false;
+  var running = false;
+  var countdownId = null, spawnId = null, hideId = null;
+
+  // 구멍 9개 만들기
+  for (var i = 0; i < 9; i++) {
+    var h = document.createElement("div");
+    h.className = "hole";
+    h.innerHTML = '<div class="mochi"><div class="crown"></div><div class="eyes"><i></i><i></i></div></div>';
+    h.dataset.index = i;
+    board.insertBefore(h, overlay);
+    holes.push(h);
+  }
+
+  function hideCurrent() {
+    if (current >= 0) holes[current].classList.remove("up", "hit");
+    current = -1;
+  }
+
+  function showMochi() {
+    if (!running) return;
+    hideCurrent();
+    var next;
+    do { next = Math.floor(Math.random() * 9); } while (next === current);
+    current = next;
+    hitDone = false;
+    holes[current].classList.add("up");
+    // 시간이 지날수록 모찌가 빨리 사라지고 빨리 나옴
+    var progress = (GAME_SECONDS - timeLeft) / GAME_SECONDS;
+    var stay = 900 - progress * 400;
+    var gap = 350 - progress * 120;
+    hideId = setTimeout(function () {
+      hideCurrent();
+      spawnId = setTimeout(showMochi, gap);
+    }, stay);
+  }
+
+  function hit(hole, x, y) {
+    if (!running || hitDone || holes[current] !== hole) return;
+    hitDone = true;
+    score++;
+    scoreEl.textContent = score;
+    hole.classList.add("hit");
+    var pop = document.createElement("span");
+    pop.className = "pop";
+    pop.textContent = "+1";
+    pop.style.left = "40%";
+    pop.style.top = "10%";
+    hole.appendChild(pop);
+    setTimeout(function () { pop.remove(); }, 500);
+    clearTimeout(hideId);
+    spawnId = setTimeout(function () { hideCurrent(); showMochi(); }, 220);
+  }
+
+  board.addEventListener("pointerdown", function (e) {
+    var hole = e.target.closest(".hole");
+    if (hole) hit(hole);
+  });
+
+  function endGame() {
+    running = false;
+    clearInterval(countdownId);
+    clearTimeout(spawnId);
+    clearTimeout(hideId);
+    hideCurrent();
+    var coupon = document.getElementById("coupon");
+    document.getElementById("ovTitle").textContent = "끝! " + score + "점";
+    if (score >= COUPON_SCORE) {
+      document.getElementById("ovText").innerHTML = "축하해요! 쿠폰이 도착했어요.";
+      document.getElementById("couponText").textContent = COUPON_TEXT;
+      coupon.classList.remove("hidden");
+    } else {
+      document.getElementById("ovText").innerHTML = COUPON_SCORE + "점 이상이면 쿠폰을 받아요.<br>(" + (COUPON_SCORE - score) + "점 부족해요!)";
+      coupon.classList.add("hidden");
+    }
+    document.getElementById("startBtn").textContent = "다시 하기";
+    overlay.classList.remove("hidden");
+  }
+
+  function startGame() {
+    score = 0; timeLeft = GAME_SECONDS;
+    scoreEl.textContent = 0; timeEl.textContent = timeLeft;
+    overlay.classList.add("hidden");
+    document.getElementById("coupon").classList.add("hidden");
+    running = true;
+    countdownId = setInterval(function () {
+      timeLeft--;
+      timeEl.textContent = timeLeft;
+      if (timeLeft <= 0) endGame();
+    }, 1000);
+    spawnId = setTimeout(showMochi, 500);
+  }
+
+  document.getElementById("startBtn").addEventListener("click", startGame);
+})();
+</script>
+</body>
+</html>
