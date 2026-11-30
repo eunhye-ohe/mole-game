@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>루미 모찌 잡기</title>
+<style>
+  :root {
+    --plum: #2b1730;
+    --plum-light: #432349;
+    --rose: #f6b8c8;
+    --gold: #d9b66b;
+    --hole: #150a19;
+    --text: #fff4f7;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--plum);
+    color: var(--text);
+    font-family: "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .app { width: 100%; max-width: 420px; padding: 16px; }
+  h1 { margin: 0 0 12px; font-size: 22px; text-align: center; letter-spacing: -0.02em; }
+  .status { display: flex; gap: 10px; margin-bottom: 14px; }
+  .box {
+    flex: 1; background: var(--plum-light); border-radius: 14px;
+    padding: 10px 12px; text-align: center;
+  }
+  .box small { display: block; font-size: 13px; opacity: .75; }
+  .box strong { font-size: 30px; font-variant-numeric: tabular-nums; color: var(--gold); }
+  .board { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .hole {
+    position: relative; aspect-ratio: 1; overflow: hidden;
+    border-radius: 50% 50% 18px 18px / 40% 40% 18px 18px;
+    background: var(--hole);
+    box-shadow: inset 0 -10px 0 rgba(255,255,255,.06);
+  }
+  .mochi {
+    position: absolute; left: 12%; right: 12%; bottom: -80%; height: 70%;
+    background: #fff; border-radius: 50% 50% 42% 42%;
+    transition: bottom .12s ease-out;
+  }
+  .mochi::before, .mochi::after { /* 볼터치 */
+    content: ""; position: absolute; top: 52%; width: 18%; height: 14%;
+    background: var(--rose); border-radius: 50%;
+  }
+  .mochi::before { left: 10%; }
+  .mochi::after { right: 10%; }
+  .eyes {
+    position: absolute; top: 38%; left: 28%; right: 28%; height: 10%;
+    display: flex; justify-content: space-between;
+  }
+  .eyes i { width: 20%; aspect-ratio: 1; background: var(--plum); border-radius: 50%; }
+  .crown {
+    position: absolute; top: -14%; left: 32%; right: 32%; height: 22%;
+    background: var(--gold);
+    clip-path: polygon(0 100%, 0 20%, 25% 60%, 50% 0, 75% 60%, 100% 20%, 100% 100%);
+  }
+  .bombchar {
+    position: absolute; left: 18%; right: 18%; bottom: -80%; height: 62%;
+    background: #1d1d26; border: 3px solid #5a5a6e; border-radius: 50%;
+    transition: bottom .12s ease-out; display: none;
+  }
+  .bombchar::before { /* 심지 */
+    content: ""; position: absolute; top: -22%; left: 46%; width: 8%; height: 26%;
+    background: var(--gold); border-radius: 3px;
+  }
+  .bombchar::after { /* 반짝 불꽃 */
+    content: ""; position: absolute; top: -34%; left: 40%; width: 20%; aspect-ratio: 1;
+    background: #ff6b4a; border-radius: 50%;
+  }
+  .hole.isbomb .mochi { display: none; }
+  .hole.isbomb .bombchar { display: block; }
+  .hole.up .mochi { bottom: 6%; }
+  .hole.up .bombchar { bottom: 8%; }
+  .hole.boom .bombchar { background: #c0392b; border-color: #ff9b8a; transform: scale(1.12); }
+  .pop.minus { color: #ff6b6b; }
+  .homebtn {
+    display: inline-block; margin-top: 2px; padding: 12px 28px; border-radius: 999px;
+    border: 2px solid var(--gold); color: var(--gold); text-decoration: none;
+    font-size: 16px; font-weight: 700;
+  }
+  .homebtn.hidden { display: none; }
+  .homebtn:focus-visible { outline: 3px solid var(--rose); outline-offset: 3px; }
+  .best { margin: -4px 0 12px; text-align: center; font-size: 15px; opacity: .9; }
+  .best strong { color: var(--gold); font-size: 18px; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .top h1 { margin: 0; text-align: left; }
+  .sound {
+    margin: 0; padding: 8px 14px; font-size: 14px; font-weight: 600;
+    background: var(--plum-light); color: var(--text); border: 1px solid var(--rose);
+  }
+  @keyframes shake {
+    0%, 100% { transform: translate(0, 0); }
+    25% { transform: translate(-3px, 2px); }
+    50% { transform: translate(3px, -2px); }
+    75% { transform: translate(-2px, -1px); }
+  }
+  @keyframes shake-big {
+    0%, 100% { transform: translate(0, 0); }
+    20% { transform: translate(-8px, 4px); }
+    40% { transform: translate(8px, -4px); }
+    60% { transform: translate(-6px, -3px); }
+    80% { transform: translate(5px, 3px); }
+  }
+  .board.shake { animation: shake .18s; }
+  .board.shake-big { animation: shake-big .3s; }
+  .hole.hit .mochi { background: var(--rose); transform: scale(.9, .75); transform-origin: bottom; }
+  .pop {
+    position: absolute; z-index: 2; pointer-events: none;
+    color: var(--gold); font-weight: 700; font-size: 22px;
+    animation: rise .5s ease-out forwards;
+  }
+  @keyframes rise { to { transform: translateY(-30px); opacity: 0; } }
+  .overlay {
+    position: absolute; inset: -6px; z-index: 3; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; text-align: center;
+    background: rgba(43, 23, 48, .93); border-radius: 18px; padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .overlay h2 { margin: 0; font-size: 26px; }
+  .overlay p { margin: 0; line-height: 1.5; opacity: .85; }
+  button {
+    margin-top: 6px; border: 0; border-radius: 999px; padding: 14px 36px;
+    background: var(--rose); color: var(--plum); font: inherit; font-size: 18px; font-weight: 700;
+  }
+  button:active { transform: scale(.97); }
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+  .coupon {
+    width: 100%; padding: 16px 14px; border: 2px dashed var(--gold); border-radius: 14px;
+    background: var(--plum-light);
+  }
+  .coupon.hidden { display: none; }
+  .coupon b { display: block; font-size: 20px; color: var(--gold); margin-bottom: 4px; }
+  .coupon span { display: block; font-size: 14px; opacity: .8; }
+  @media (prefers-reduced-motion: reduce) {
+    .mochi { transition: none; }
+    .pop { animation-duration: .01s; }
+    .board.shake, .board.shake-big { animation: none; }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <div class="top">
+    <h1>루미 모찌 잡기</h1>
+    <button id="soundBtn" class="sound" type="button" aria-pressed="false">소리 끄기</button>
+  </div>
+  <div class="status">
+    <div class="box"><small>점수</small><strong id="score">0</strong></div>
+    <div class="box"><small>콤보</small><strong id="combo">0</strong></div>
+    <div class="box"><small>남은 시간</small><strong id="time">30</strong></div>
+  </div>
+  <p class="best">최고 기록 <strong id="best">0</strong>점</p>
+  <div class="board" id="board">
+    <div class="overlay" id="overlay">
+      <h2 id="ovTitle">30초 안에 최대한 많이!</h2>
+      <p id="ovText">구멍에서 튀어나오는 모찌를<br>손가락으로 톡 눌러 잡으세요.<br>폭탄은 누르면 3점이 깎여요!<br>20·30·40점이 되면 쿠폰을 받아요.</p>
+      <div class="coupon hidden" id="coupon">
+        <b id="couponText"></b>
+        <span>(수업용 가상 쿠폰)</span>
+      </div>
+      <button id="startBtn" type="button">시작하기</button>
+      <a id="homeBtn" class="homebtn hidden" href="#">내 홈페이지로 가기</a>
+    </div>
+  </div>
+</main>
+
+<script>
+(function () {
+  var GAME_SECONDS = 30;
+  var STAY_MS = [900, 650, 450]; // 0~10초 / 10~20초 / 20~30초: 모찌가 머무는 시간(ms)
+  var GAP_MS = [350, 250, 150];  // 단계별 다음 모찌가 나오기까지 시간(ms)
+  var BOMB_RATE = 0.2;    // 폭탄이 나올 확률 (0.2 = 5번 중 1번)
+  var BOMB_PENALTY = 3;   // 폭탄을 눌렀을 때 깎이는 점수
+  var isBomb = false;
+  // 결과 화면의 "내 홈페이지로 가기" 버튼이 열 주소 (홈페이지 주소가 다르면 여기만 바꾸세요)
+  var HOMEPAGE_URL = "https://eunhye-ohe.github.io/";
+  document.getElementById("homeBtn").href = HOMEPAGE_URL;
+  var BEST_KEY = "lumiMochiBest";
+  var best = 0;
+  var bestEl = document.getElementById("best");
+  try { best = parseInt(localStorage.getItem(BEST_KEY), 10) || 0; } catch (e) {}
+  bestEl.textContent = best;
+  var COMBO_START = 3;    // 이 횟수만큼 연속으로 맞히면 그다음부터 보너스
+  var COMBO_POINTS = 2;   // 보너스 상태에서 모찌 1마리당 점수
+  var combo = 0;
+  var comboEl = document.getElementById("combo");
+  function setCombo(n) {
+    combo = n;
+    comboEl.textContent = n;
+  }
+  // 등급별 쿠폰 (점수가 높은 등급부터 적어요. 문구는 여기서 바꾸면 됩니다)
+  var COUPONS = [
+    { score: 40, text: "루미 모찌 전 메뉴 20% 할인" },
+    { score: 30, text: "루미 모찌 5종 박스 10% 할인" },
+    { score: 20, text: "루미 모찌 1개 500원 할인" }
+  ];
+  var board = document.getElementById("board");
+  var overlay = document.getElementById("overlay");
+  var scoreEl = document.getElementById("score");
+  var timeEl = document.getElementById("time");
+  var holes = [];
+  var score = 0, timeLeft = GAME_SECONDS;
+  var current = -1, hitDone = false;
+  var running = false;
+  var countdownId = null, spawnId = null, hideId = null;
+
+  // 구멍 9개 만들기
+  for (var i = 0; i < 9; i++) {
+    var h = document.createElement("div");
+    h.className = "hole";
+    h.innerHTML = '<div class="mochi"><div class="crown"></div><div class="eyes"><i></i><i></i></div></div><div class="bombchar"></div>';
+    h.dataset.index = i;
+    board.insertBefore(h, overlay);
+    holes.push(h);
+  }
+
+  // 효과음: 파일 없이 브라우저가 직접 소리를 만들어요
+  var soundOn = true, audioCtx = null;
+  var soundBtn = document.getElementById("soundBtn");
+  soundBtn.addEventListener("click", function () {
+    soundOn = !soundOn;
+    soundBtn.textContent = soundOn ? "소리 끄기" : "소리 켜기";
+    soundBtn.setAttribute("aria-pressed", String(!soundOn));
+  });
+  function getAudio() {
+    if (!audioCtx) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+  function beep(from, to, dur, type, vol) {
+    if (!soundOn) return;
+    var ctx = getAudio();
+    if (!ctx) return;
+    var o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g);
+    g.connect(ctx.destination);
+    o.start(t);
+    o.stop(t + dur);
+  }
+  // 화면 흔들림 (big이면 폭탄용으로 더 크게)
+  function shake(big) {
+    board.classList.remove("shake", "shake-big");
+    void board.offsetWidth; // 같은 애니메이션을 다시 재생하기 위한 처리
+    board.classList.add(big ? "shake-big" : "shake");
+  }
+
+  function hideCurrent() {
+    if (current >= 0) holes[current].classList.remove("up", "hit", "isbomb", "boom");
+    current = -1;
+  }
+
+  function showMochi() {
+    if (!running) return;
+    hideCurrent();
+    var next;
+    do { next = Math.floor(Math.random() * 9); } while (next === current);
+    current = next;
+    hitDone = false;
+    isBomb = Math.random() < BOMB_RATE;
+    if (isBomb) holes[current].classList.add("isbomb");
+    holes[current].classList.add("up");
+    // 10초마다 단계가 올라가며 모찌가 더 빨리 나오고 더 빨리 사라짐
+    var level = Math.min(2, Math.floor((GAME_SECONDS - timeLeft) / 10));
+    var stay = STAY_MS[level]; // 모찌가 머무는 시간
+    var gap = GAP_MS[level];   // 사라진 뒤 다음 모찌가 나오기까지 시간
+    hideId = setTimeout(function () {
+      hideCurrent();
+      spawnId = setTimeout(showMochi, gap);
+    }, stay);
+  }
+
+  function hit(hole, x, y) {
+    if (!running || hitDone || holes[current] !== hole) return;
+    hitDone = true;
+    var pop = document.createElement("span");
+    if (isBomb) {
+      score = Math.max(0, score - BOMB_PENALTY); // 0점 아래로는 내려가지 않음
+      hole.classList.add("boom");
+      pop.className = "pop minus";
+      pop.textContent = "-" + BOMB_PENALTY;
+      try { if (navigator.vibrate) navigator.vibrate(150); } catch (e) {}
+      beep(160, 40, 0.35, "sawtooth", 0.25); // 낮고 둔탁한 폭발음
+      shake(true);
+    } else {
+      var points = combo >= COMBO_START ? COMBO_POINTS : 1; // 3연속 이후엔 2점씩
+      score += points;
+      setCombo(combo + 1);
+      hole.classList.add("hit");
+      pop.className = "pop";
+      pop.textContent = "+" + points;
+      var base = 480 + Math.min(combo, 8) * 40; // 콤보가 쌓일수록 소리가 높아짐
+      beep(base, base * 1.8, 0.12, "triangle", 0.2);
+      shake(false);
+    }
+    scoreEl.textContent = score;
+    pop.style.left = "40%";
+    pop.style.top = "10%";
+    hole.appendChild(pop);
+    setTimeout(function () { pop.remove(); }, 500);
+    clearTimeout(hideId);
+    spawnId = setTimeout(function () { hideCurrent(); showMochi(); }, 220);
+  }
+
+  board.addEventListener("pointerdown", function (e) {
+    var hole = e.target.closest(".hole");
+    if (!hole || !running) return;
+    if (current >= 0 && holes[current] === hole) {
+      hit(hole);
+    } else {
+      setCombo(0); // 빈 구멍을 누르면 콤보 초기화
+    }
+  });
+
+  function endGame() {
+    running = false;
+    clearInterval(countdownId);
+    clearTimeout(spawnId);
+    clearTimeout(hideId);
+    hideCurrent();
+    var coupon = document.getElementById("coupon");
+    var newRecord = score > best;
+    if (newRecord) {
+      best = score;
+      bestEl.textContent = best;
+      try { localStorage.setItem(BEST_KEY, String(best)); } catch (e) {}
+    }
+    document.getElementById("ovTitle").textContent = "끝! " + score + "점" + (newRecord ? " 신기록!" : "");
+    var won = null, nextTier = null;
+    for (var c = 0; c < COUPONS.length; c++) {
+      if (score >= COUPONS[c].score) { won = COUPONS[c]; break; }
+      nextTier = COUPONS[c]; // 아직 못 받은 등급 중 가장 가까운 것
+    }
+    var ovText = document.getElementById("ovText");
+    if (won) {
+      ovText.innerHTML = "축하해요! " + won.score + "점 등급 쿠폰이 도착했어요." +
+        (nextTier ? "<br>" + (nextTier.score - score) + "점만 더 얻으면 다음 등급!" : "");
+      document.getElementById("couponText").textContent = won.text;
+      coupon.classList.remove("hidden");
+    } else {
+      var lowest = COUPONS[COUPONS.length - 1].score;
+      ovText.innerHTML = lowest + "점 이상이면 쿠폰을 받아요.<br>(" + (lowest - score) + "점 부족해요!)";
+      coupon.classList.add("hidden");
+    }
+    document.getElementById("startBtn").textContent = "다시 하기";
+    document.getElementById("homeBtn").classList.remove("hidden");
+    overlay.classList.remove("hidden");
+  }
+
+  function startGame() {
+    score = 0; timeLeft = GAME_SECONDS;
+    scoreEl.textContent = 0; timeEl.textContent = timeLeft;
+    setCombo(0);
+    getAudio(); // 휴대폰은 첫 터치 때 소리를 켜 줘야 해서 시작 버튼에서 준비
+    overlay.classList.add("hidden");
+    document.getElementById("coupon").classList.add("hidden");
+    running = true;
+    countdownId = setInterval(function () {
+      timeLeft--;
+      timeEl.textContent = timeLeft;
+      if (timeLeft <= 0) endGame();
+    }, 1000);
+    spawnId = setTimeout(showMochi, 500);
+  }
+
+  document.getElementById("startBtn").addEventListener("click", startGame);
+})();
+</script>
+</body>
+</html>
